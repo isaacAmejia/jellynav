@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- JellyNav marks the page with a `jellynav` class and fires `jellynav:ready` when it starts, so other scripts can switch to a lighter TV mode.
 - The sidebar now shows Jellyfin Enhanced's Requests and Calendar links alongside Media and Dashboard (both the built-in sidebar links and the Plugin Pages links), and the remote can reach them.
 
 - `jellynav:reset` accepts `detail.focus` to select a specific element after a page swaps its content.

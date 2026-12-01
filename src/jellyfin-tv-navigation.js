@@ -16907,6 +16907,7 @@
   // ============================================================
 
   function cleanup() {
+    document.documentElement.classList.remove('jellynav');
     hideFocus();
     homeReturnToken++;
     clearTimeout(homeReturnTimer);
@@ -17282,6 +17283,15 @@
       }
     }
   );
+
+  /*
+   * Let other page scripts (Home Extras, JellyMark) know JellyNav is running,
+   * so they can switch to their lighter TV mode. Nothing depends on this.
+   */
+  document.documentElement.classList.add('jellynav');
+  try {
+    document.dispatchEvent(new CustomEvent('jellynav:ready', { detail: { version: VERSION } }));
+  } catch (_) {}
 
   createFocusRing();
 

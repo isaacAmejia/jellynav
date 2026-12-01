@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Media Bar autoplay: with Media Bar builds that drop their slide timer after loading (the bug the patch in `patches/` fixes), JellyNav recreates the timer as Media Bar intended, so the banner advances on its own again. It keeps Media Bar's rules (no advancing while paused, held, playing a trailer, or hidden) and does nothing when Media Bar keeps its own timer.
 - Plugin Pages: pages delivered through the Plugin Pages plugin (`#/userpluginsettings.html?pageUrl=…`), including Jellyfin Enhanced's Requests and Calendar, are now navigable. Selection starts on the page's first control; tabs, filters, buttons, and Jellyfin Enhanced's download, issue and calendar cards are all reachable, and OK opens them.
 - Plugin pages move by rows and columns: Left/Right walk a row in order and stop at its ends; Up/Down stay in the same column (a calendar day's events, a request's buttons, the calendar sidebar) and otherwise go to the next row. On the Calendar, Left/Right step between days onto the event closest in height, and Right from the last day reaches the sidebar. The calendar filter chips are now reachable.
 - Settings and plugin pages that scroll as a whole now scroll to keep the selection on screen.

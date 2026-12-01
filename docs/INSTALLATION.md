@@ -225,7 +225,7 @@ Confirm the stable v1 build is installed. These full-grid pages were added in th
 
 ### Media Bar does not autoplay
 
-Media Bar autoplay is not controlled by JellyNav. See the separate compatibility patch and [Compatibility](COMPATIBILITY.md#media-bar).
+JellyNav repairs the known Media Bar autoplay bug automatically (affected builds drop their slide timer after loading). If the banner still doesn't advance, see the separate compatibility patch and [Compatibility](COMPATIBILITY.md#media-bar).
 
 ## Security note
 

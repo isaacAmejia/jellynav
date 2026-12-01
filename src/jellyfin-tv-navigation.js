@@ -5400,6 +5400,110 @@
     );
   }
 
+  /*
+   * Media Bar autoplay repair. Some Media Bar builds create their slide timer
+   * when the slides load and then discard it on the next line
+   * (`slideInterval = null`), so the banner never advances on its own. This is
+   * the bug patches/media-bar-jellyfin12-autoplay-fix.patch fixes. Without
+   * rebuilding the plugin, recreate the timer exactly as Media Bar intended:
+   * same interval, and no advancing while paused, while a trailer plays, or
+   * while the bar isn't visible. If Media Bar keeps its own timer, nothing
+   * is touched.
+   */
+  class MediaBarTimer {
+    constructor(callback, interval) {
+      this.callback = callback;
+      this.interval = interval;
+      this.timerId = null;
+      this.resumeId = null;
+      this.remaining = interval;
+      this.startedAt = null;
+    }
+    stop() {
+      if (this.timerId) { clearInterval(this.timerId); this.timerId = null; }
+      if (this.resumeId) { clearTimeout(this.resumeId); this.resumeId = null; }
+      this.remaining = this.interval;
+      this.startedAt = null;
+      return this;
+    }
+    start() {
+      if (this.timerId || this.resumeId) return this;
+      this.startedAt = Date.now();
+      this.remaining = this.interval;
+      this.timerId = setInterval(this.callback, this.interval);
+      return this;
+    }
+    pause() {
+      if (!this.timerId && !this.resumeId) return this;
+      const elapsed = this.startedAt ? Date.now() - this.startedAt : 0;
+      this.remaining = Math.max(0, this.interval - (elapsed % this.interval));
+      if (this.timerId) { clearInterval(this.timerId); this.timerId = null; }
+      if (this.resumeId) { clearTimeout(this.resumeId); this.resumeId = null; }
+      return this;
+    }
+    resume() {
+      if (this.timerId || this.resumeId) return this;
+      if (this.remaining >= this.interval) return this.start();
+      this.startedAt = Date.now() - (this.interval - this.remaining);
+      this.resumeId = setTimeout(() => {
+        this.resumeId = null;
+        this.startedAt = Date.now();
+        this.remaining = this.interval;
+        this.timerId = setInterval(this.callback, this.interval);
+        this.callback();
+      }, this.remaining);
+      return this;
+    }
+    restart() {
+      return this.stop().start();
+    }
+  }
+
+  let mediaBarRepairTimer = null;
+
+  function repairMediaBarAutoplay() {
+    const mb = window.slideshowPure;
+    const show = mb?.STATE?.slideshow;
+    const manager = mb?.SlideshowManager;
+    if (!show || !manager || typeof manager.nextSlide !== 'function') return false;
+
+    // Re-check after every (re)load of the slides: that is where the timer is dropped.
+    if (!manager.__jellynavAutoplayWrapped && typeof manager.loadSlideshowData === 'function') {
+      const load = manager.loadSlideshowData;
+      manager.loadSlideshowData = async function (...args) {
+        // never leave a repaired timer running beside the one the reload sets up
+        if (show.slideInterval instanceof MediaBarTimer) show.slideInterval.stop();
+        try {
+          return await load.apply(this, args);
+        } finally {
+          setTimeout(repairMediaBarAutoplay, 0);
+        }
+      };
+      manager.__jellynavAutoplayWrapped = true;
+    }
+
+    if (show.isLoading || !show.totalItems) return true;
+    const canRun = !show.isPaused && !show.isVideoPlaying && !show.hoverHeld && mb.VisibilityObserver?.wasVisible && !document.hidden;
+    if (show.slideInterval) {
+      // ours, stopped by a reload: let it run again
+      if (show.slideInterval instanceof MediaBarTimer && canRun && !show.slideInterval.timerId && !show.slideInterval.resumeId) {
+        show.slideInterval.start();
+      }
+      return true;
+    }
+
+    const interval = Number(mb.CONFIG?.shuffleInterval) || 7000;
+    show.slideInterval = new MediaBarTimer(() => {
+      if (!show.isPaused && !show.isVideoPlaying && mb.VisibilityObserver?.wasVisible) {
+        manager.nextSlide();
+      }
+    }, interval);
+    if (canRun) show.slideInterval.start();
+    console.log('[JellyNav] Media Bar autoplay restored');
+    return true;
+  }
+
+
   function getMediaBar() {
     const slide =
       getActiveMediaSlide();
@@ -17268,6 +17372,7 @@
     );
 
     clearTimeout(searchResultsTimer);
+    clearInterval(mediaBarRepairTimer);
     document.removeEventListener('scroll', wakeFocusTracking, { capture: true });
     window.removeEventListener('resize', wakeFocusTracking);
     clearTimeout(focusIdleTimer);
@@ -17651,6 +17756,10 @@
 
   document.addEventListener('scroll', wakeFocusTracking, { capture: true, passive: true });
   window.addEventListener('resize', wakeFocusTracking, { passive: true });
+
+  // Media Bar may load after JellyNav and reload its slides later: check every few seconds (cheap: a few property reads).
+  mediaBarRepairTimer = setInterval(repairMediaBarAutoplay, 3000);
+  setTimeout(repairMediaBarAutoplay, 500);
 
   installGlobalObserver();
   ensureMediaObserver();

@@ -991,9 +991,17 @@
       '__jf_tv_drawer_styles__';
 
     drawerStyle.textContent = `
-      /* JellyPi TV drawer: keep only Media libraries + Dashboard. */
+      /*
+       * JellyPi TV drawer: keep only Media libraries, Dashboard, and
+       * Jellyfin Enhanced's Requests and Calendar pages.
+       */
       .mainDrawer .mainDrawer-scrollContainer
-      > *:not(.libraryMenuOptions):not(.adminMenuOptions) {
+      > *:not(.libraryMenuOptions):not(.adminMenuOptions):not(.jellyfinEnhancedSection) {
+        display: none !important;
+      }
+
+      .mainDrawer .jellyfinEnhancedSection
+      > *:not(.je-nav-downloads-item):not(.je-nav-calendar-item) {
         display: none !important;
       }
 
@@ -11278,6 +11286,8 @@
     return sortVisual(
       uniqueVisible([
         ...root.querySelectorAll(
+          '.jellyfinEnhancedSection .je-nav-downloads-item,' +
+          '.jellyfinEnhancedSection .je-nav-calendar-item,' +
           '.libraryMenuOptions .navMenuOption,' +
           '.adminMenuOptions .navMenuOption[data-itemid="dashboard"],' +
           '.adminMenuOptions .lnkManageServer[href="#/dashboard"]'

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The sidebar now shows Jellyfin Enhanced's Requests and Calendar links alongside Media and Dashboard, and the remote can reach them.
 - Jellyfin Enhanced's sidebar Requests and Calendar pages: going Home or Back from them now brings Home back fully, with the normal Home header and freshly loaded rows, instead of the Requests header and the rows from before.
 
 - `jellynav:reset` accepts `detail.focus` to select a specific element after a page swaps its content.

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The sidebar now shows Jellyfin Enhanced's Requests and Calendar links alongside Media and Dashboard, and the remote can reach them.
+- The sidebar now shows Jellyfin Enhanced's Requests and Calendar links alongside Media and Dashboard (both the built-in sidebar links and the Plugin Pages links), and the remote can reach them.
 
 - `jellynav:reset` accepts `detail.focus` to select a specific element after a page swaps its content.
 

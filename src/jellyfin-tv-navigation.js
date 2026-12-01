@@ -993,15 +993,21 @@
     drawerStyle.textContent = `
       /*
        * JellyPi TV drawer: keep only Media libraries, Dashboard, and
-       * Jellyfin Enhanced's Requests and Calendar pages.
+       * Jellyfin Enhanced's Requests and Calendar pages (sidebar or
+       * Plugin Pages delivery).
        */
       .mainDrawer .mainDrawer-scrollContainer
-      > *:not(.libraryMenuOptions):not(.adminMenuOptions):not(.jellyfinEnhancedSection) {
+      > *:not(.libraryMenuOptions):not(.adminMenuOptions):not(.jellyfinEnhancedSection):not(.pluginMenuOptions) {
         display: none !important;
       }
 
       .mainDrawer .jellyfinEnhancedSection
       > *:not(.je-nav-downloads-item):not(.je-nav-calendar-item) {
+        display: none !important;
+      }
+
+      .mainDrawer .pluginMenuOptions
+      > *:not([data-itemid="Jellyfin.Plugin.JellyfinEnhanced.DownloadsPage"]):not([data-itemid="Jellyfin.Plugin.JellyfinEnhanced.CalendarPage"]) {
         display: none !important;
       }
 
@@ -11288,6 +11294,8 @@
         ...root.querySelectorAll(
           '.jellyfinEnhancedSection .je-nav-downloads-item,' +
           '.jellyfinEnhancedSection .je-nav-calendar-item,' +
+          '.pluginMenuOptions [data-itemid="Jellyfin.Plugin.JellyfinEnhanced.DownloadsPage"],' +
+          '.pluginMenuOptions [data-itemid="Jellyfin.Plugin.JellyfinEnhanced.CalendarPage"],' +
           '.libraryMenuOptions .navMenuOption,' +
           '.adminMenuOptions .navMenuOption[data-itemid="dashboard"],' +
           '.adminMenuOptions .lnkManageServer[href="#/dashboard"]'

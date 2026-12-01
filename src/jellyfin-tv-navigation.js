@@ -13310,7 +13310,9 @@
       '[role="combobox"],[role="slider"],label,' +
       // Jellyfin Enhanced cards that open an item (Requests, Downloads, Issues, Calendar)
       '.je-download-card[data-media-id],.je-request-card[data-media-id],.je-issue-card[data-media-id],' +
-      '.je-calendar-event[data-event-id],.je-calendar-agenda-event[data-event-id],.je-calendar-card[data-event-id]'
+      '.je-calendar-event[data-event-id],.je-calendar-agenda-event[data-event-id],.je-calendar-card[data-event-id],' +
+      // Calendar filter chips (Movies, Series, Requests, Watchlist, Unmonitored, ...)
+      '.je-calendar-legend-item'
     )];
     return sortVisual(uniqueVisible(controls.filter(el => {
       if (el.disabled || el.matches(':disabled') || el.closest('[hidden],[inert],[aria-hidden="true"],[aria-disabled="true"]')) return false;
@@ -13364,6 +13366,115 @@
     return document.querySelector('main,[role="main"]');
   }
 
+  /*
+   * Row-and-column movement for plugin pages (Jellyfin Enhanced Requests and
+   * Calendar). Left/Right walk the current row in order and stop at its ends.
+   * Up/Down stay in the same column when something is directly above/below,
+   * otherwise go to the nearest row and pick the closest item horizontally.
+   * The fixed header always counts as the top row.
+   */
+  function gridBox(el) {
+    const r = el.getBoundingClientRect();
+    const inHeader = !!el.closest?.('.skinHeader');
+    const y = inHeader ? r.top - 1e6 : r.top + scrollY;
+    return { el, left: r.left, right: r.right, top: y, bottom: y + r.height, cx: r.left + r.width / 2, cy: y + r.height / 2, h: r.height, w: r.width };
+  }
+
+  function gridNext(direction, targets, index) {
+    const boxes = targets.map(gridBox);
+    const cur = boxes[index];
+    if (!cur) return -1;
+    const others = boxes.filter((b, i) => i !== index && b.w > 0 && b.h > 0 && !(b.el.contains(cur.el) || cur.el.contains(b.el)));
+    const vOverlap = (a, b) => Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+    const hOverlap = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left);
+    const nearestByHeight = list => list.sort((a, b) => Math.abs(a.cy - cur.cy) - Math.abs(b.cy - cur.cy))[0];
+    let pick = null;
+
+    if (direction === 'left' || direction === 'right') {
+      const sign = direction === 'right' ? 1 : -1;
+      const ahead = others.filter(b => sign * (b.cx - cur.cx) > 4);
+
+      // Calendar week/month: step to the next day in the same week that has
+      // events, onto the event closest in height.
+      const day = cur.el.closest?.('.je-calendar-day');
+      if (day) {
+        const dayBox = gridBox(day);
+        const days = [...(day.parentElement?.children || [])]
+          .filter(d => d !== day && d.classList?.contains('je-calendar-day'))
+          .map(d => gridBox(d))
+          .filter(d => sign * (d.cx - dayBox.cx) > 4 && vOverlap(d, dayBox) > dayBox.h * 0.5)
+          .sort((a, b) => sign * (a.cx - b.cx));
+        for (const d of days) {
+          const inDay = ahead.filter(b => d.el.contains(b.el));
+          if (inDay.length) {
+            pick = nearestByHeight(inDay);
+            break;
+          }
+        }
+      }
+
+      if (!pick) {
+        // Same row: overlaps at least half of the shorter of the two vertically.
+        const row = ahead.filter(b => vOverlap(b, cur) >= Math.min(b.h, cur.h) * 0.5);
+        if (row.length) {
+          pick = row.sort((a, b) => sign * (a.cx - b.cx))[0];
+        } else if (day) {
+          // From the calendar grid's last day out to the sidebar: the nearest
+          // item that way, never up into an earlier row. Elsewhere the end of
+          // a row stays put.
+          const near = ahead.filter(b => b.bottom > cur.top + 4 && Math.abs(b.cy - cur.cy) < innerHeight);
+          pick = near.sort((a, b) =>
+            (Math.abs(a.cx - cur.cx) + 3 * Math.abs(a.cy - cur.cy)) -
+            (Math.abs(b.cx - cur.cx) + 3 * Math.abs(b.cy - cur.cy)))[0] || null;
+        }
+      }
+    } else {
+      const sign = direction === 'down' ? 1 : -1;
+      // Only things fully above/below count (a sidebar beside the grid isn't "above").
+      let ahead = others.filter(b => sign > 0 ? b.top >= cur.bottom - 4 : b.bottom <= cur.top + 4);
+      // From a calendar day, never hop sideways into another day's events.
+      const day = cur.el.closest?.('.je-calendar-day');
+      if (day) {
+        const grid = day.parentElement;
+        const gridBoxes = grid ? gridBox(grid) : null;
+        ahead = ahead.filter(b => hOverlap(b, cur) > 0 ||
+          (gridBoxes && (sign > 0 ? b.top >= gridBoxes.bottom - 4 : b.bottom <= gridBoxes.top + 4)));
+      }
+      // Same column first: the nearest item directly above/below.
+      const column = ahead.filter(b => hOverlap(b, cur) > 0);
+      const edge = b => sign > 0 ? b.top : -b.bottom;
+      const curEdge = sign > 0 ? cur.bottom : -cur.top;
+      const nextRow = () => {
+        const first = Math.min(...ahead.map(edge));
+        const rowItems = ahead.filter(b => edge(b) <= first + Math.max(16, Math.min(...ahead.map(x => x.h)) * 0.6));
+        return rowItems.sort((a, b) => Math.abs(a.cx - cur.cx) - Math.abs(b.cx - cur.cx))[0];
+      };
+      if (column.length) {
+        pick = column.sort((a, b) =>
+          sign * (a.cy - b.cy) || Math.abs(a.cx - cur.cx) - Math.abs(b.cx - cur.cx))[0];
+        // Don't jump over a whole row that is much closer (e.g. from the page
+        // header down to the toolbar, not past it into the grid).
+        const rowGap = Math.min(...ahead.map(edge)) - curEdge;
+        const columnGap = edge(pick) - curEdge;
+        if (columnGap > rowGap + Math.max(60, cur.h)) pick = nextRow();
+      } else if (ahead.length) {
+        // Otherwise the next row, closest horizontally.
+        pick = nextRow();
+      }
+    }
+    return pick ? targets.indexOf(pick.el) : -1;
+  }
+
+  function moveGrid(direction) {
+    const next = gridNext(direction, extTargets, extIndex);
+    if (next < 0) return true; // at an edge: stay put
+    extIndex = next;
+    const target = extTargets[extIndex];
+    scrollModalTarget(target, extRoot);
+    showFocusElement(target);
+    return true;
+  }
+
   function handleSettings(event, root) {
     if (isBackKey(event.key)) {
       consume(event);
@@ -13379,6 +13490,9 @@
       if (event.key === 'ArrowLeft') control.stepDown(); else control.stepUp();
       dispatchValueEvents(control);
       return true;
+    }
+    if (root?.matches?.('#userPluginPreferencesPage,.userPreferencesPage') && /userpluginsettings/i.test(location.hash)) {
+      return moveGrid(event.key.slice(5).toLowerCase());
     }
     return moveExt(event.key.slice(5).toLowerCase());
   }

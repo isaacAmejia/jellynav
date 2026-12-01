@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Plugin Pages: pages delivered through the Plugin Pages plugin (`#/userpluginsettings.html?pageUrl=…`), including Jellyfin Enhanced's Requests and Calendar, are now navigable. Selection starts on the page's first control; tabs, filters, buttons, and Jellyfin Enhanced's download, issue and calendar cards are all reachable, and OK opens them.
+- Plugin pages move by rows and columns: Left/Right walk a row in order and stop at its ends; Up/Down stay in the same column (a calendar day's events, a request's buttons, the calendar sidebar) and otherwise go to the next row. On the Calendar, Left/Right step between days onto the event closest in height, and Right from the last day reaches the sidebar. The calendar filter chips are now reachable.
 - Settings and plugin pages that scroll as a whole now scroll to keep the selection on screen.
 - The highlight is a bright edge with a soft glow that hugs the selection, and the selected poster is slightly brighter.
 - Rows move in one step: Jellyfin's desktop rows (the ones with scroll buttons) no longer slide, so the highlight lands once instead of jumping ahead and then following the row back.

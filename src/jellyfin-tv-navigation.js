@@ -1449,6 +1449,15 @@
       return;
     }
 
+    // Keep jellynav:select listeners in step with every highlight, including
+    // the first card selected when a page loads.
+    const highlightedCard = el.closest?.('.card');
+    if (!highlightedCard) {
+      announceLeave();
+    } else if (highlightedCard !== lastAnnounced) {
+      announceSelection(highlightedCard, null, null);
+    }
+
     /*
      * SeerrFin's Discover toggles can retain the browser/theme focus outline
      * after JellyNav has moved its own ring elsewhere. Clear that native focus
@@ -4131,6 +4140,20 @@
     lastAnnounced = card;
     try {
       document.dispatchEvent(new CustomEvent('jellynav:select', { detail: { card, row: row?.container || null, direction } }));
+    } catch (_) {}
+  }
+
+  /*
+   * Selection left the media rows (header, buttons, dialogs): tell listeners
+   * with card: null so an opened card can close.
+   */
+  function announceLeave() {
+    if (lastAnnounced === null) {
+      return;
+    }
+    lastAnnounced = null;
+    try {
+      document.dispatchEvent(new CustomEvent('jellynav:select', { detail: { card: null, row: null, direction: null } }));
     } catch (_) {}
   }
 

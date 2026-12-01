@@ -15,7 +15,7 @@
 - Pages can take over row and card scrolling through `window.JellyStream.navScroll` (used by JellyStream's widening Netflix cards).
 - Pinned rows that open their selected card wider (Top 10 expand, JellyStream) now slide straight to the pinned spot instead of overshooting and correcting.
 - Pinning uses each card's layout position, so uneven rows (Top 10 rank numbers) and cards mid-animation no longer make the selection land off the card.
-- New `jellynav:select` event on `document`, fired just before a row moves to a new card, so scripts can close an open card first.
+- New `jellynav:select` event on `document`, fired just before a row moves to a new card, so scripts can close an open card first. It fires again with `card: null` when the selection leaves the media rows.
 
 ## v1 — Initial public release
 

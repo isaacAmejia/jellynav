@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Plugin Pages: pages delivered through the Plugin Pages plugin (`#/userpluginsettings.html?pageUrl=…`), including Jellyfin Enhanced's Requests and Calendar, are now navigable. Selection starts on the page's first control; tabs, filters, buttons, and Jellyfin Enhanced's download, issue and calendar cards are all reachable, and OK opens them.
+- Settings and plugin pages that scroll as a whole now scroll to keep the selection on screen.
 - The highlight is a bright edge with a soft glow that hugs the selection, and the selected poster is slightly brighter.
 - Rows move in one step: Jellyfin's desktop rows (the ones with scroll buttons) no longer slide, so the highlight lands once instead of jumping ahead and then following the row back.
 - Posters that scroll into view appear at once instead of fading in after the move.

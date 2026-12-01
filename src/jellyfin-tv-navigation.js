@@ -1755,6 +1755,16 @@
         );
     }
 
+    // Settings and plugin pages that scroll as a whole. (Dialogs keep their old behavior.)
+    if (
+      !scroller &&
+      extContext === 'settings' &&
+      document.scrollingElement &&
+      document.scrollingElement.scrollHeight > innerHeight + 2
+    ) {
+      scroller = document.scrollingElement;
+    }
+
     if (!scroller) {
       return;
     }
@@ -1762,8 +1772,17 @@
     const elementRect =
       el.getBoundingClientRect();
 
-    const scrollerRect =
-      scroller.getBoundingClientRect();
+    // When the whole page scrolls, compare with the visible screen (below the
+    // fixed header), not with the full page height: otherwise nothing below
+    // the fold was ever scrolled into view.
+    const pageScroller =
+      scroller === document.scrollingElement ||
+      scroller === document.documentElement ||
+      scroller === document.body;
+
+    const scrollerRect = pageScroller
+      ? { top: pinAnchorTop() - Math.round(innerHeight * 0.025), bottom: innerHeight }
+      : scroller.getBoundingClientRect();
 
     const padding =
       55;
@@ -13288,7 +13307,10 @@
       'button,a[href],input:not([type="hidden"]),select,textarea,summary,' +
       '[role="button"],[role="tab"],[role="menuitem"],[role="menuitemcheckbox"],' +
       '[role="menuitemradio"],[role="option"],[role="checkbox"],[role="switch"],' +
-      '[role="combobox"],[role="slider"],label'
+      '[role="combobox"],[role="slider"],label,' +
+      // Jellyfin Enhanced cards that open an item (Requests, Downloads, Issues, Calendar)
+      '.je-download-card[data-media-id],.je-request-card[data-media-id],.je-issue-card[data-media-id],' +
+      '.je-calendar-event[data-event-id],.je-calendar-agenda-event[data-event-id],.je-calendar-card[data-event-id]'
     )];
     return sortVisual(uniqueVisible(controls.filter(el => {
       if (el.disabled || el.matches(':disabled') || el.closest('[hidden],[inert],[aria-hidden="true"],[aria-disabled="true"]')) return false;
@@ -13318,8 +13340,20 @@
     return click(target);
   }
 
+  /*
+   * Pages delivered by the Plugin Pages plugin (Jellyfin Enhanced's Requests
+   * and Calendar, and other plugins' pages) live at
+   * #/userpluginsettings.html?pageUrl=... inside #userPluginPreferencesPage.
+   */
+  function pluginPageRoot() {
+    if (!/userpluginsettings/i.test(location.hash)) return null;
+    return [...document.querySelectorAll('#userPluginPreferencesPage,.userPreferencesPage')].find(visible) || null;
+  }
+
   function settingsPageRoot() {
     if (/^#!?\/home(?:[?/?]|$)/i.test(location.hash)) return null;
+    const pluginPage = pluginPageRoot();
+    if (pluginPage) return pluginPage;
     if (document.body.classList.contains('dashboardDocument')) return document.body;
     const page = activeVisiblePage();
     if (/\/(?:dashboard|mypreferences|myprofile|userprofile|display|home|playback|subtitles|quickconnect|configuration|plugins|users|devices|scheduledtasks|networking|branding|api|metadata)/i.test(location.hash) && !/^#!?\/home(?:[?/?]|$)/i.test(location.hash)) {
@@ -15009,7 +15043,12 @@
     const settings = settingsPageRoot();
     if (settings) {
       zone = 'settings';
-      setExt('settings', settings, settingsControlTargets(settings));
+      const targets = settingsControlTargets(settings);
+      // Plugin pages start on their own content, not up in the header.
+      const firstOnPage = settings.matches?.('#userPluginPreferencesPage,.userPreferencesPage') && /userpluginsettings/i.test(location.hash)
+        ? targets.find(el => settings.contains(el))
+        : null;
+      setExt('settings', settings, targets, firstOnPage);
       return { type: 'settings', root: settings };
     }
 

@@ -862,6 +862,11 @@
       '__jf_tv_remote_styles__';
 
     injectedStyle.textContent = `
+      /* JellyNav snaps: turn off Jellyfin's smooth scrolling for remote moves. */
+      html, body, .smoothScrollX, .smoothScrollY, .scrollX, .scrollY, .emby-scroller {
+        scroll-behavior: auto !important;
+      }
+
       #__jf_tv_keyboard__ {
         position: fixed;
         inset: 0;
@@ -1089,11 +1094,12 @@
           '0 0 0 1px rgba(0,0,0,.55),' +
           '0 0 12px rgba(255,255,255,.22)',
 
+        // The ring snaps: no fade or movement animation.
         transition:
-          'opacity .085s ease',
+          'none',
 
         willChange:
-          'opacity'
+          'transform'
       }
     );
 
@@ -1334,6 +1340,7 @@
     );
   }
 
+  // Far jumps snap like every other move (no fade-in).
   function animateFarFocusArrival(
     token
   ) {
@@ -1344,64 +1351,10 @@
       return;
     }
 
-    if (focusArrivalAnimation) {
-      try {
-        focusArrivalAnimation.cancel();
-      } catch (_) {}
-
-      focusArrivalAnimation =
-        null;
-    }
-
-    /*
-     * Far-jump animation affects only opacity and glow. The real ring
-     * is already at its final geometry, so there are no cloned boxes,
-     * scaling outlines, or moving geometry to fight Jellyfin scrolling.
-     */
     focusRing.style.opacity =
       '1';
-
-    const animation =
-      focusRing.animate(
-        // Opacity only: the GPU fades it without repainting the glow every frame.
-        [
-          { opacity: 0 },
-          { opacity: 1 }
-        ],
-        {
-          duration:
-            180,
-
-          easing:
-            'cubic-bezier(.16,1,.3,1)'
-        }
-      );
-
-    focusArrivalAnimation =
-      animation;
-
-    animation.onfinish =
-      () => {
-        if (
-          focusArrivalAnimation ===
-          animation
-        ) {
-          focusArrivalAnimation =
-            null;
-        }
-      };
-
-    animation.oncancel =
-      () => {
-        if (
-          focusArrivalAnimation ===
-          animation
-        ) {
-          focusArrivalAnimation =
-            null;
-        }
-      };
   }
+
 
   // Track the selected element, not a rectangle captured during page loading.
   // A single geometry read per frame also catches CSS transforms and sibling
@@ -1612,14 +1565,11 @@
   // ============================================================
 
   /*
-   * Fast slides. Rows and the page slide with a short fixed-length animation
-   * instead of the browser's smooth scrolling, which takes 250-500 ms, can't
-   * be tuned, and stalls on a busy Raspberry Pi. A new press retargets the
-   * running slide from where it is, so holding a direction stays responsive.
-   * Only native scrolling elements use this; Jellyfin's transform carousels
-   * (TV layout) keep their own animation.
+   * Rows and the page snap straight to their new position: no slide. Set
+   * SLIDE_MS above 0 to bring back a short slide (e.g. 170) that a new press
+   * retargets from where it is.
    */
-  const SLIDE_MS = 170;
+  const SLIDE_MS = 0;
   const slideStates = { left: new WeakMap(), top: new WeakMap() };
   const reducedMotionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
 
@@ -1644,7 +1594,7 @@
     const to = Math.max(0, Math.min(Math.round(target), Math.max(0, max)));
     const from = axis === 'left' ? el.scrollLeft : el.scrollTop;
     if (Math.abs(to - from) < 1) return;
-    if (reducedMotionQuery?.matches) {
+    if (SLIDE_MS <= 0 || reducedMotionQuery?.matches) {
       jumpScroll(el, axis, to);
       return;
     }
@@ -1882,7 +1832,7 @@
     try {
       el.scrollIntoView({
         behavior:
-          'auto',
+          'instant',
 
         block:
           'center',
@@ -2065,7 +2015,7 @@
           0,
 
         behavior:
-          'auto'
+          'instant'
       });
 
       return;
@@ -2085,7 +2035,7 @@
       try {
         detailRow.scroller.scrollIntoView({
           behavior:
-            'auto',
+            'instant',
 
           block:
             'nearest',
@@ -2120,7 +2070,7 @@
     try {
       el.scrollIntoView({
         behavior:
-          'auto',
+          'instant',
 
         block:
           'center',
@@ -2210,7 +2160,7 @@
         try {
           input.scrollIntoView({
             behavior:
-              'auto',
+              'instant',
 
             block:
               'start',
@@ -4397,11 +4347,11 @@
         return true;
       }
       if (typeof scroller.scrollToPosition === 'function') {
-        scroller.scrollToPosition(position, false);
+        scroller.scrollToPosition(position, true);
         return true;
       }
       if (typeof scroller.scroller?.slideTo === 'function') {
-        scroller.scroller.slideTo(position, false);
+        scroller.scroller.slideTo(position, true);
         return true;
       }
       fastScroll(scroller, 'left', position);
@@ -11527,7 +11477,7 @@
     target.scrollIntoView?.({
       block: 'nearest',
       inline: 'nearest',
-      behavior: 'auto'
+      behavior: 'instant'
     });
 
     requestAnimationFrame(
@@ -11653,7 +11603,7 @@
     target.scrollIntoView?.({
       block: 'nearest',
       inline: 'nearest',
-      behavior: 'auto'
+      behavior: 'instant'
     });
 
     requestAnimationFrame(

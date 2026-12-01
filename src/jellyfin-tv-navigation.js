@@ -16921,6 +16921,10 @@
       handleRouteSignal
     );
 
+    document.removeEventListener('pageshow', noteRealPageShow, true);
+    document.removeEventListener('viewhide', onJeSidePageHidden, true);
+    clearTimeout(jeSidePageTimer);
+
     globalObserver
       ?.disconnect();
 
@@ -17264,6 +17268,73 @@
       }
     }
   );
+
+  /*
+   * Jellyfin Enhanced sidebar pages (Requests at #/downloads, Calendar at
+   * #/calendar) run outside Jellyfin's router. Opening one hides the current
+   * page and switches the header to a settings-style header. Closing it only
+   * un-hides the old page and sends `viewshow`, but Jellyfin's header waits
+   * for `pageshow`, and Home's rows only reload on a real visit. So Home came
+   * back with the Requests header and the rows from before Requests opened.
+   * After one of these pages closes, finish the return the way a real visit
+   * would: send `pageshow` if Jellyfin didn't, and reload Home's rows.
+   */
+  const JE_SIDE_PAGES = '#je-downloads-page,#je-calendar-page';
+  let jeSidePageTimer = null;
+  let jeSidePageClosedAt = 0;
+  let realPageShowAt = 0;
+
+  function noteRealPageShow(event) {
+    if (event.detail?.jellynavRepair) return;
+    if (event.target?.matches?.(JE_SIDE_PAGES)) return;
+    realPageShowAt = Date.now();
+  }
+
+  function onJeSidePageHidden(event) {
+    if (!event.target?.matches?.(JE_SIDE_PAGES)) return;
+    jeSidePageClosedAt = Date.now();
+    clearTimeout(jeSidePageTimer);
+    // Give Jellyfin's router a moment to show the next page itself.
+    jeSidePageTimer = setTimeout(finishJeSidePageReturn, 350);
+  }
+
+  function finishJeSidePageReturn() {
+    jeSidePageTimer = null;
+    const sidePageOpen = [...document.querySelectorAll(JE_SIDE_PAGES)]
+      .some(page => !page.classList.contains('hide'));
+    if (sidePageOpen) return;
+
+    const page = [...document.querySelectorAll('.mainAnimatedPage:not(.hide)')]
+      .find(candidate => !candidate.matches(JE_SIDE_PAGES) && visible(candidate));
+    if (!page) return;
+
+    if (realPageShowAt < jeSidePageClosedAt) {
+      page.dispatchEvent(new CustomEvent('pageshow', {
+        bubbles: true,
+        detail: {
+          type: page.getAttribute('data-type'),
+          params: {},
+          isRestored: true,
+          options: {},
+          jellynavRepair: true
+        }
+      }));
+    }
+
+    if (page.matches('#indexPage,.homePage')) {
+      page.querySelectorAll('.sections .itemsContainer').forEach(container => {
+        try {
+          container.refreshItems?.();
+        } catch (_) {}
+      });
+    }
+
+    homeRowsDirty = true;
+    scheduleContextRefresh(120);
+  }
+
+  document.addEventListener('pageshow', noteRealPageShow, true);
+  document.addEventListener('viewhide', onJeSidePageHidden, true);
 
   createFocusRing();
 

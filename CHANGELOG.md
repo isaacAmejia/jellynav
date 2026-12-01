@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Jellyfin Enhanced's sidebar Requests and Calendar pages: going Home or Back from them now brings Home back fully, with the normal Home header and freshly loaded rows, instead of the Requests header and the rows from before.
+
 - `jellynav:reset` accepts `detail.focus` to select a specific element after a page swaps its content.
 
 - Added a `jellynav:reset` event: pages that swap the whole home screen can ask JellyNav to forget each row's remembered card and return the selection to the top.

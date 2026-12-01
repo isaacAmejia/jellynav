@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- The highlight is a soft glow that hugs the selection instead of a hard outline.
+- The highlight is a bright edge with a soft glow that hugs the selection, and the selected poster is slightly brighter.
+- Rows move in one step: Jellyfin's desktop rows (the ones with scroll buttons) no longer slide, so the highlight lands once instead of jumping ahead and then following the row back.
 - Posters that scroll into view appear at once instead of fading in after the move.
 - The selected card gets the class `jellynav-selected`, and a page can draw its own highlight instead of the ring by adding `jellynav-own-highlight` to a container (used by the Top 10 rows so the glow sits behind their numbers).
 - Snap navigation: rows, the page and the highlight move straight to the next selection with no slide or fade. Jellyfin's own smooth scrolling is turned off while JellyNav runs. (`SLIDE_MS` near the top of the scrolling section brings back a short slide if wanted.)

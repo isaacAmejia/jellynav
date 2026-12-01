@@ -869,6 +869,22 @@
       }
 
       /*
+       * Desktop rows with scroll buttons are moved by Jellyfin with a CSS
+       * slide (50-270 ms), even for instant moves. The highlight was drawn at
+       * the start of that slide and then followed it: two moves per press.
+       * Rows move in one step instead, so the highlight lands once.
+       */
+      .scrollSlider,
+      .emby-scroller .scrollSlider {
+        transition: none !important;
+      }
+
+      /* The selected poster is a little brighter, on top of the glow. */
+      .card.jellynav-selected .cardImageContainer {
+        filter: brightness(1.15);
+      }
+
+      /*
        * Posters that scroll into view appear at once instead of fading in over
        * half a second after the move. The fade still runs (for 1 ms) so
        * Jellyfin's clean-up when it ends keeps working.
@@ -1087,8 +1103,9 @@
           'none',
 
         // A soft glow rather than a hard outline.
+        // Bright edge plus glow: clearly visible, still soft.
         border:
-          '1px solid rgba(255,255,255,.42)',
+          '2px solid rgba(255,255,255,.88)',
 
         borderRadius:
           '10px',
@@ -1103,8 +1120,8 @@
           '0',
 
         boxShadow:
-          '0 0 10px 2px rgba(255,255,255,.5),' +
-          '0 0 28px 7px rgba(255,255,255,.2)',
+          '0 0 12px 3px rgba(255,255,255,.6),' +
+          '0 0 34px 10px rgba(255,255,255,.26)',
 
         // The ring snaps: no fade or movement animation.
         transition:

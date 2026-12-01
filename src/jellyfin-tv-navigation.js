@@ -109,6 +109,7 @@
   let focusTrackingFrame = null;
   let focusTrackingRect = '';
   let focusTrackingTime = 0;
+  let markedCard = null;        // card carrying the jellynav-selected class
   let focusIdleTimer = null;     // tracking sleeps between checks while the selection is still
   let focusStillFrames = 0;
   let focusVisibilityTick = 0;
@@ -867,6 +868,16 @@
         scroll-behavior: auto !important;
       }
 
+      /*
+       * Posters that scroll into view appear at once instead of fading in over
+       * half a second after the move. The fade still runs (for 1 ms) so
+       * Jellyfin's clean-up when it ends keeps working.
+       */
+      .lazy-image-fadein,
+      .lazy-image-fadein-fast {
+        animation-duration: 1ms !important;
+      }
+
       #__jf_tv_keyboard__ {
         position: fixed;
         inset: 0;
@@ -1075,8 +1086,9 @@
         pointerEvents:
           'none',
 
+        // A soft glow rather than a hard outline.
         border:
-          '3px solid rgba(255,255,255,.98)',
+          '1px solid rgba(255,255,255,.42)',
 
         borderRadius:
           '10px',
@@ -1091,8 +1103,8 @@
           '0',
 
         boxShadow:
-          '0 0 0 1px rgba(0,0,0,.55),' +
-          '0 0 12px rgba(255,255,255,.22)',
+          '0 0 10px 2px rgba(255,255,255,.5),' +
+          '0 0 28px 7px rgba(255,255,255,.2)',
 
         // The ring snaps: no fade or movement animation.
         transition:
@@ -1110,6 +1122,7 @@
 
   function hideFocus() {
     focusRevealToken += 1;
+    markSelectedCard(null);
     focusTarget = null;
     if (focusTrackingFrame !== null) cancelAnimationFrame(focusTrackingFrame);
     focusTrackingFrame = null;
@@ -1234,7 +1247,7 @@
         ? 0
         :
       isCard
-        ? 4
+        ? 1 // hug the poster so the glow comes from its edge, with no dark gap
         :
       isListMedia
         ? 3
@@ -1255,13 +1268,11 @@
         rawRadius +
           (
             isCard
-              ? 6
+              ? 1
               : 3
           ),
 
-        isCard
-          ? 9
-          : 6
+        6
       );
 
     return {
@@ -1387,6 +1398,7 @@
           focusRing.style.transform = `translate3d(${Math.round(metrics.left)}px, ${Math.round(metrics.top)}px, 0)`;
           focusRing.style.display = 'block';
           focusRing.style.opacity = '1';
+          focusRing.style.visibility = el.closest?.('.jellynav-own-highlight') ? 'hidden' : 'visible';
           lastFocusMetrics = metrics;
           focusTrackingRect = key;
           focusStillFrames = 0;
@@ -1421,11 +1433,26 @@
     if (focusTrackingFrame === null) focusTrackingFrame = requestAnimationFrame(trackFocus);
   }
 
+  /*
+   * The selected card carries the class "jellynav-selected", so page scripts
+   * can style it. A page can draw its own highlight instead of JellyNav's ring
+   * by putting "jellynav-own-highlight" on a container (the Top 10 rows do this
+   * so the glow sits behind their rank numbers).
+   */
+  function markSelectedCard(card) {
+    if (markedCard === card) return;
+    markedCard?.classList.remove('jellynav-selected');
+    markedCard = card || null;
+    markedCard?.classList.add('jellynav-selected');
+  }
+
   function showFocusElement(el) {
     if (!el) {
       hideFocus();
       return;
     }
+
+    markSelectedCard(el.closest?.('.card') || null);
 
     // Keep jellynav:select listeners in step with every highlight, including
     // the first card selected when a page loads.
@@ -1523,6 +1550,9 @@
 
       focusRing.style.opacity =
         '1';
+
+      focusRing.style.visibility =
+        el.closest?.('.jellynav-own-highlight') ? 'hidden' : 'visible';
 
       lastFocusMetrics =
         metrics;

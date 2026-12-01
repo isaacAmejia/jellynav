@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The highlight is a soft glow that hugs the selection instead of a hard outline.
+- Posters that scroll into view appear at once instead of fading in after the move.
+- The selected card gets the class `jellynav-selected`, and a page can draw its own highlight instead of the ring by adding `jellynav-own-highlight` to a container (used by the Top 10 rows so the glow sits behind their numbers).
 - Snap navigation: rows, the page and the highlight move straight to the next selection with no slide or fade. Jellyfin's own smooth scrolling is turned off while JellyNav runs. (`SLIDE_MS` near the top of the scrolling section brings back a short slide if wanted.)
 - Less work per key press: the request-form check runs one page search instead of three.
 - Less work while idle: when the selection hasn't moved for a second, the highlight is checked four times a second instead of every frame (about 70% less idle script time, including during video playback with the controls up). Keys, scrolling, resizing and page changes wake it instantly.

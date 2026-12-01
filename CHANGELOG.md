@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Snappier on Raspberry Pi: rows and the page slide in a short 170 ms animation instead of the browser's slower smooth scrolling (about 100 ms quicker to settle per move), and holding a direction retargets the slide instead of queueing it.
+- Less work per key press: the request-form check runs one page search instead of three.
+- Less work while idle: when the selection hasn't moved for a second, the highlight is checked four times a second instead of every frame (about 70% less idle script time, including during video playback with the controls up). Keys, scrolling, resizing and page changes wake it instantly.
+- The highlight's fade-in on long jumps animates opacity only, so it no longer repaints its glow every frame.
+- Search: after SEARCH the on-screen keyboard now stays closed. JellyNav's own Enter to Jellyfin was being handled again by JellyNav, which reopened the keyboard and kept the Enter from reaching Jellyfin.
+- Search: once the new results appear, the selection moves to the first result. Skipped if you press any key first.
+- Search: the highlight no longer jumps back to the search box when results arrive (or when moving up to the header) after the selection has already left it.
 - JellyNav marks the page with a `jellynav` class and fires `jellynav:ready` when it starts, so other scripts can switch to a lighter TV mode.
 - The sidebar now shows Jellyfin Enhanced's Requests and Calendar links alongside Media and Dashboard (both the built-in sidebar links and the Plugin Pages links), and the remote can reach them.
 

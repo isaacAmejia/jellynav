@@ -82,6 +82,8 @@
   let playerScrubSlider = null;
 
   let keyboardRoot = null;
+  let keyPressCount = 0;      // real key presses, used to tell whether the user moved on
+  let searchResultsTimer = null;
   let keyboardInput = null;
   let keyboardFormContext = false;
   let keyboardValue = '';
@@ -107,6 +109,9 @@
   let focusTrackingFrame = null;
   let focusTrackingRect = '';
   let focusTrackingTime = 0;
+  let focusIdleTimer = null;     // tracking sleeps between checks while the selection is still
+  let focusStillFrames = 0;
+  let focusVisibilityTick = 0;
 
   let homeRowSettleToken = 0;
   let homeMediaSettleToken = 0;
@@ -1102,6 +1107,8 @@
     focusTarget = null;
     if (focusTrackingFrame !== null) cancelAnimationFrame(focusTrackingFrame);
     focusTrackingFrame = null;
+    clearTimeout(focusIdleTimer);
+    focusIdleTimer = null;
     focusTrackingRect = '';
 
     if (watchlistActionFocus) {
@@ -1356,23 +1363,10 @@
 
     const animation =
       focusRing.animate(
+        // Opacity only: the GPU fades it without repainting the glow every frame.
         [
-          {
-            opacity:
-              0,
-
-            boxShadow:
-              '0 0 0 1px rgba(0,0,0,.55),' +
-              '0 0 28px rgba(255,255,255,.50)'
-          },
-          {
-            opacity:
-              1,
-
-            boxShadow:
-              '0 0 0 1px rgba(0,0,0,.55),' +
-              '0 0 12px rgba(255,255,255,.22)'
-          }
+          { opacity: 0 },
+          { opacity: 1 }
         ],
         {
           duration:
@@ -1413,16 +1407,26 @@
   // A single geometry read per frame also catches CSS transforms and sibling
   // layout shifts, which ResizeObserver on the target alone cannot detect.
   // No DOM writes occur while stationary. Hidden focus stops the loop entirely.
+  /*
+   * While the selection moves, the ring is checked every frame. After about a
+   * second without movement it is checked four times a second instead, so an
+   * idle menu (or video playback with the controls up) doesn't run layout
+   * reads 60 times a second. Keys, scrolling, resizing and page changes wake
+   * it immediately (wakeFocusTracking).
+   */
   function trackFocus(timestamp) {
     focusTrackingFrame = null;
     const el = focusTarget;
     if (!el || !focusRing) return;
     if (timestamp - focusTrackingTime >= 16) {
       focusTrackingTime = timestamp;
-      if (el.isConnected && visible(el)) {
-        const rect = el.getBoundingClientRect();
-        const key = [rect.left, rect.top, rect.width, rect.height].join(':');
-        if (key !== focusTrackingRect || focusRing.style.display === 'none') {
+      const rect = el.isConnected ? el.getBoundingClientRect() : null;
+      const key = rect ? [rect.left, rect.top, rect.width, rect.height].join(':') : '';
+      const moved = key !== focusTrackingRect || focusRing.style.display === 'none';
+      // Same geometry: the full style-based visibility check runs every 8th check.
+      const shown = !!rect && (!moved && (++focusVisibilityTick % 8 !== 0) ? true : visible(el));
+      if (shown) {
+        if (moved) {
           const metrics = focusMetrics(el);
           focusRing.style.width = `${Math.round(metrics.width)}px`;
           focusRing.style.height = `${Math.round(metrics.height)}px`;
@@ -1432,15 +1436,36 @@
           focusRing.style.opacity = '1';
           lastFocusMetrics = metrics;
           focusTrackingRect = key;
+          focusStillFrames = 0;
+        } else {
+          focusStillFrames++;
         }
       } else {
         focusRing.style.display = 'none';
         focusTrackingRect = '';
+        focusStillFrames = 0;
         // Existing scoped observers rebuild targets when a control is replaced.
         // Do not clear logical focus for a temporarily hidden loading control.
       }
     }
+    if (focusStillFrames > 60) {
+      focusIdleTimer = setTimeout(() => {
+        focusIdleTimer = null;
+        if (focusTrackingFrame === null && focusTarget) focusTrackingFrame = requestAnimationFrame(trackFocus);
+      }, 250);
+      return;
+    }
     focusTrackingFrame = requestAnimationFrame(trackFocus);
+  }
+
+  function wakeFocusTracking() {
+    if (!focusTarget) return;
+    focusStillFrames = 0;
+    if (focusIdleTimer !== null) {
+      clearTimeout(focusIdleTimer);
+      focusIdleTimer = null;
+    }
+    if (focusTrackingFrame === null) focusTrackingFrame = requestAnimationFrame(trackFocus);
   }
 
   function showFocusElement(el) {
@@ -1566,15 +1591,7 @@
     focusTrackingTime =
       -Infinity;
 
-    if (
-      focusTrackingFrame ===
-      null
-    ) {
-      focusTrackingFrame =
-        requestAnimationFrame(
-          trackFocus
-        );
-    }
+    wakeFocusTracking();
   }
 
   function showFocus(card) {
@@ -1593,6 +1610,65 @@
   // ============================================================
   // SCROLLING
   // ============================================================
+
+  /*
+   * Fast slides. Rows and the page slide with a short fixed-length animation
+   * instead of the browser's smooth scrolling, which takes 250-500 ms, can't
+   * be tuned, and stalls on a busy Raspberry Pi. A new press retargets the
+   * running slide from where it is, so holding a direction stays responsive.
+   * Only native scrolling elements use this; Jellyfin's transform carousels
+   * (TV layout) keep their own animation.
+   */
+  const SLIDE_MS = 170;
+  const slideStates = { left: new WeakMap(), top: new WeakMap() };
+  const reducedMotionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+
+  function jumpScroll(el, axis, value) {
+    try {
+      el.scrollTo(axis === 'left' ? { left: value, behavior: 'instant' } : { top: value, behavior: 'instant' });
+    } catch (_) {
+      if (axis === 'left') el.scrollLeft = value;
+      else el.scrollTop = value;
+    }
+  }
+
+  function fastScroll(el, axis, target) {
+    const states = slideStates[axis];
+    const running = states.get(el);
+    if (running) cancelAnimationFrame(running.frame);
+    states.delete(el);
+
+    const max = axis === 'left'
+      ? el.scrollWidth - el.clientWidth
+      : el.scrollHeight - el.clientHeight;
+    const to = Math.max(0, Math.min(Math.round(target), Math.max(0, max)));
+    const from = axis === 'left' ? el.scrollLeft : el.scrollTop;
+    if (Math.abs(to - from) < 1) return;
+    if (reducedMotionQuery?.matches) {
+      jumpScroll(el, axis, to);
+      return;
+    }
+
+    const state = { frame: 0, start: performance.now() };
+    const step = now => {
+      const t = Math.min(1, Math.max(0, now - state.start) / SLIDE_MS);
+      const eased = 1 - Math.pow(1 - t, 3); // ease-out
+      jumpScroll(el, axis, from + (to - from) * eased);
+      if (t < 1) {
+        state.frame = requestAnimationFrame(step);
+      } else {
+        states.delete(el);
+      }
+    };
+    state.frame = requestAnimationFrame(step);
+    states.set(el, state);
+  }
+
+  function isNativeRowScroller(el) {
+    if (!el || el.scrollWidth <= el.clientWidth) return false;
+    const overflow = getComputedStyle(el).overflowX;
+    return overflow === 'auto' || overflow === 'scroll';
+  }
 
   function nearestScrollableAncestor(
     el,
@@ -2123,8 +2199,14 @@
       .scrollTop =
       0;
 
+    /*
+     * The ring goes back to the search box two frames later, unless the
+     * selection has moved on by then (for example onto results that arrived
+     * meanwhile); otherwise it was pulled back to the box.
+     */
     requestAnimationFrame(
       () => {
+        if (zone !== 'search') return;
         try {
           input.scrollIntoView({
             behavior:
@@ -2140,6 +2222,7 @@
 
         requestAnimationFrame(
           () => {
+            if (zone !== 'search') return;
             showFocusElement(
               input
             );
@@ -4258,11 +4341,7 @@
       const delta = rect.top - anchor;
       if (Math.abs(delta) > 1) {
         const top = Math.max(0, scroller.scrollTop + delta);
-        try {
-          scroller.scrollTo({ top, behavior: 'smooth' });
-        } catch (_) {
-          scroller.scrollTop = top;
-        }
+        fastScroll(scroller, 'top', top);
       }
     };
     settle();
@@ -4276,7 +4355,7 @@
       if (rows[rowIndex] === row && target.isConnected) {
         settle();
       }
-    }, 420);
+    }, SLIDE_MS + 230);
     return true;
   }
 
@@ -4312,6 +4391,11 @@
     let max = native ? Math.max(0, scroller.scrollWidth - scroller.clientWidth) : Infinity;
     const position = Math.max(0, Math.min(current + delta, max));
     try {
+      // Desktop layout rows scroll natively: slide them with the fast animation.
+      if (isNativeRowScroller(scroller)) {
+        fastScroll(scroller, 'left', position);
+        return true;
+      }
       if (typeof scroller.scrollToPosition === 'function') {
         scroller.scrollToPosition(position, false);
         return true;
@@ -4320,7 +4404,7 @@
         scroller.scroller.slideTo(position, false);
         return true;
       }
-      scroller.scrollTo({ left: position, behavior: 'smooth' });
+      fastScroll(scroller, 'left', position);
       return true;
     } catch (_) {
       return setRowScrollPosition(row, position);
@@ -7732,19 +7816,32 @@
       ];
     }
 
-    const candidates = [
+    /*
+     * Same set of elements as before. Case-insensitive class-substring
+     * selectors scan every element on the page, so match "request" once and
+     * narrow in JS instead of running three scans on every key press.
+     */
+    const named = [
       ...document.querySelectorAll(
         '.jellyseerr-season-modal,' +
         '[role="dialog"],' +
         '.modal-overlay,' +
         '.modal-container,' +
         '.formDialog,' +
-        '.dialog,' +
-        '[class*="request-modal" i],' +
-        '[class*="advanced-request" i],' +
-        '[class*="request-dialog" i]'
+        '.dialog'
       )
-    ].filter(
+    ];
+    const requestClassed = [
+      ...document.querySelectorAll('[class*="request" i]')
+    ].filter(el =>
+      /request-modal|advanced-request|request-dialog/i.test(el.getAttribute('class') || '')
+    );
+    const candidates = (
+      requestClassed.length
+        ? [...new Set([...named, ...requestClassed])].sort((a, b) =>
+            a === b ? 0 : (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) ? -1 : 1)
+        : named
+    ).filter(
       el =>
         visible(
           el
@@ -8932,6 +9029,17 @@
     updateKeyboardPreview();
   }
 
+  /*
+   * Keys JellyNav sends to Jellyfin itself (for example the Enter that runs a
+   * search) must not be handled again by JellyNav's own key listener: that
+   * reopened the search keyboard right after SEARCH and kept the Enter from
+   * reaching Jellyfin.
+   */
+  function markNative(event) {
+    Object.defineProperty(event, '__jellynavNative', { value: true });
+    return event;
+  }
+
   function submitSearch(
     input
   ) {
@@ -8949,7 +9057,7 @@
       ]
     ) {
       input.dispatchEvent(
-        new KeyboardEvent(
+        markNative(new KeyboardEvent(
           type,
           {
             key:
@@ -8970,7 +9078,7 @@
             cancelable:
               true
           }
-        )
+        ))
       );
     }
 
@@ -9146,9 +9254,11 @@
       } else if (
         liveSearch
       ) {
+        const before = searchResultsSignature();
         submitSearch(
           input
         );
+        selectSearchResultsWhenReady(before);
       } else {
         submitSearch(
           input
@@ -9227,6 +9337,45 @@
       },
       50
     );
+  }
+
+  /*
+   * After SEARCH, move the selection onto the first result once Jellyfin shows
+   * the new results, the same place Down from the search box goes. Skipped if
+   * the user presses any key first, or if nothing new appears within 4 s.
+   */
+  function searchResultsSignature() {
+    try {
+      return searchRows(searchPageRoot())
+        .flatMap(row => row.cards.slice(0, 3).map(card => card.dataset?.id || card.textContent?.trim() || ''))
+        .join('|');
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function selectSearchResultsWhenReady(before) {
+    clearTimeout(searchResultsTimer);
+    const keysAtSubmit = keyPressCount;
+    const started = Date.now();
+    const check = () => {
+      searchResultsTimer = null;
+      if (keyPressCount !== keysAtSubmit || keyboardRoot || zone !== 'search') return;
+      const root = searchPageRoot();
+      const found = root ? searchRows(root) : [];
+      const fresh = found.length && searchResultsSignature() !== before;
+      const waitedLong = found.length && Date.now() - started > 1500;
+      if (fresh || waitedLong) {
+        rows = found;
+        rowIndex = 0;
+        cardIndex = 0;
+        zone = 'search-results';
+        selectRow(0, 0);
+        return;
+      }
+      if (Date.now() - started < 4000) searchResultsTimer = setTimeout(check, 150);
+    };
+    searchResultsTimer = setTimeout(check, 200);
   }
 
   function applyKeyboardKey(
@@ -13836,6 +13985,8 @@
             return;
           }
 
+          wakeFocusTracking();
+
           if (
             mutationIntroducesOverlay(
               mutations
@@ -16840,6 +16991,8 @@
     event
   ) {
     if (event.__jellynavNative) return;
+    keyPressCount++;
+    wakeFocusTracking();
     if (nativeEditingControl) {
       if (!nativeEditingControl.isConnected) nativeEditingControl = null;
       else if (isBackKey(event.key) || event.key === 'Enter') {
@@ -16890,6 +17043,7 @@
   function handleKeyUp(
     event
   ) {
+    if (event.__jellynavNative) return;
     if (
       event.key ===
         'ArrowLeft' ||
@@ -16962,6 +17116,11 @@
       'popstate',
       handleRouteSignal
     );
+
+    clearTimeout(searchResultsTimer);
+    document.removeEventListener('scroll', wakeFocusTracking, { capture: true });
+    window.removeEventListener('resize', wakeFocusTracking);
+    clearTimeout(focusIdleTimer);
 
     globalObserver
       ?.disconnect();
@@ -17339,6 +17498,9 @@
     'popstate',
     handleRouteSignal
   );
+
+  document.addEventListener('scroll', wakeFocusTracking, { capture: true, passive: true });
+  window.addEventListener('resize', wakeFocusTracking, { passive: true });
 
   installGlobalObserver();
   ensureMediaObserver();
